@@ -1,80 +1,125 @@
-# Vitamir: vitamin subscription site + change-request widget for the CEO
+# Vitamir Editor
 
-The site itself is a demo. The point is the **tool that lets a non-technical CEO suggest changes right on the
-site**, which then become tasks on GitHub.
+A demo vitamin subscription site with a built-in **editor that lets non-technical people change the
+site themselves**: describe the change (or point at it, or just retype the text), watch it appear live,
+then keep it — it lands on GitHub as a pull request for a developer to merge.
 
-## How it works
+The AI is **Claude, via the Claude Agent SDK**, running on your machine through your existing Claude
+Code login. No API keys, no tokens to create.
 
-```
-CEO on the site ──► "Suggest a change" ──► clicks an element ──► types in the chat
-                                                                     │
-                                   The AI asks clarifying questions, builds a draft,
-                                   and picks the size (the CEO can switch it)
-                                                                     │
-                     ┌───────────────────────────────────────────────┴─────────────┐
-                Small change                                                  Large task
-     issue [from-ceo, size: small, ai-small]                    epic issue [from-ceo, size: large, epic]
-                     │                                            + 2–6 subtasks (sub-issues)
-     GitHub Action → Codex makes the change                                  │
-                     │                                              goes to the developers' roadmap
-     PR "AI: …" (Closes #N) → a developer reviews and merges
+## Show it to someone (3 commands)
+
+They need Node 22+, git and [Claude Code](https://claude.com/claude-code) signed in (`claude` → `/login`).
+The AI runs on **their own Claude account**, picked up automatically. No keys, no tokens.
+
+```bash
+git clone https://github.com/MaksimKantur/interviewTH && cd interviewTH
+npm install
+npm run dev   # then open http://localhost:3000/admin, type a name, sign in
 ```
 
-Each issue automatically includes the page, the selected element's CSS selector and text, a file hint
-(the `data-edit` attribute), a screenshot with the element outlined, and the full conversation with the AI.
+The editor shows which Claude account is in use ("AI: Claude Pro · …"). If Claude isn't signed in,
+it says so and explains how to fix it.
 
-The chat replies in whatever language the CEO writes in; issues are always written in English.
+## Run it
 
-In the **"My requests"** tab the CEO sees statuses: *Accepted → AI working → In review → Done*
-(for large tasks: *Planned → In progress (N of M subtasks) → Done*).
+```bash
+npm install
+npm run dev          # http://localhost:3000
+```
 
-## Where things live
+1. Make sure Claude Code is signed in on this machine (`claude`, then `/login` if needed).
+2. Open <http://localhost:3000/admin>, type your name, sign in.
+3. Click **Suggest a change** in the bottom-right corner.
+
+To publish changes, click **Connect GitHub** in the editor, enter the code it shows on github.com and
+click Authorize. That's it. (If `gh` is installed and signed in, or `GITHUB_TOKEN` is set, that's used
+and no button is needed.)
+
+## What it can do
+
+| | |
+| --- | --- |
+| **Change by describing** | "Make this button orange". The AI reads the real code, asks a clarifying question if needed, and shows a plan. |
+| **Live preview** | Small changes are made right away in the running site, so you see the result on the page. Then **Keep it / Undo / Adjust**. |
+| **Edit text in place** | **Aa**: click any text on the page, type the new wording, save. No conversation needed. |
+| **Point at the page** | Pick an element. Its location, text and a screenshot go along with the request. |
+| **Voice input** | 🎤 next to every text box (the browser's built-in speech recognition). |
+| **Conversation history** | 🕘 **History** lists your past conversations. Open any of them to read it or carry on where you left off (Claude resumes the same session, so it remembers the context). Each request links back to its conversation. Stored in `.data/chats.json`, separately for each person. |
+| **Ask about the site** | **Ask** mode: "where does this price come from?". The AI reads the code and explains in plain words, changing nothing. |
+| **Phone check** | 📱 shows the current page at phone size. |
+| **Large tasks** | Anything beyond a small change becomes a GitHub epic issue with sub-issues for the developers. |
+| **History and roll back** | **Requests** lists everything with its status. **Roll back** undoes a published change, locally and on GitHub (closes the PR, or opens a revert PR if it was already merged). |
+| **Refine with comments** | Comment on a published change and the AI updates it (new live preview, then a new commit on the same PR). Comments on other requests go to the GitHub issue. |
+| **Protected zones** | The AI can never edit payments/checkout, sign-in, the API, or the editor itself (see `vitamir.config.ts`). Such requests go to the developers. |
+
+The chat replies in the language you write in. Issues, PRs and commits are always in English.
+
+## How a small change flows
+
+```
+describe / point / retype ──► Claude drafts a plan ──► "Do it"
+     ──► Claude edits files in this checkout (dev server hot-reloads: you see it live)
+     ──► type check + lint (Claude fixes what it broke, or everything is restored)
+     ──► Keep it ──► local commit by "Vitamir Editor" (the editor is free for the next change right away)
+               ──► GitHub issue + branch vitamir/<n>-<slug> built on top of origin/main + PR "Closes #n"
+               ──► if GitHub isn't reachable: "Not on GitHub yet" + the reason, with "Send to GitHub" in Requests
+     ──► Undo   ──► every touched file restored byte-for-byte
+```
+
+- One live change at a time. Others wait in a queue.
+- Commits are authored by **Vitamir Editor**, with the requester's name in the message and `Co-Authored-By: Claude`.
+- PR branches are built with `git merge-tree` + `commit-tree` on top of the latest `origin/main`,
+  so the checkout the dev server runs from is never switched or stashed, and your own uncommitted work is left alone.
+- Kept changes stay committed on your current local branch, so the site keeps showing them.
+
+## Safety
+
+- Every tool call the agent makes goes through a `PreToolUse` hook (`src/lib/agent/sdk.ts`). It can't
+  read outside the project or touch `.env*` / `.data/`. It can only write `src/**` and `public/**` minus
+  the protected zones. It has no shell. Each file is snapshotted before its first write.
+- After editing, the project is type-checked and linted. If it's still broken after two fix rounds, all changes are undone.
+- Without `ADMIN_PASSWORD` anyone who can open `/admin` can sign in (fine for a local demo). Set it before sharing.
+- The GitHub token from "Connect GitHub" is stored in `.data/github.json` (git-ignored, mode 600) and
+  passed to `git` through an env-var HTTP header, never on the command line.
+- The local Claude Code login is meant for your own use. For a deployment other people use, set `ANTHROPIC_API_KEY`.
+
+## One-time setup for the repository owner
+
+"Connect GitHub" needs a GitHub OAuth App (its Client ID is public and lives in `vitamir.config.ts`):
+
+1. GitHub → Settings → Developer settings → **OAuth Apps** → New OAuth App.
+2. Name `Vitamir Editor`, Homepage and Callback URL `http://localhost:3000`.
+3. Tick **Enable Device Flow**, save, and copy the **Client ID** into `githubOAuthClientId` in `vitamir.config.ts`.
+
+## Project map
 
 | What | Where |
 | --- | --- |
-| Widget (button, element picker, chat, draft, request list) | `src/components/feedback/` |
-| AI assistant prompt and logic | `src/lib/ai.ts` |
-| Creating issues / sub-issues, statuses, screenshots | `src/lib/github.ts` |
-| CEO sign-in (password → signed httpOnly cookie) | `src/lib/auth.ts`, `src/app/admin/` |
-| API | `src/app/api/admin/*`, `src/app/api/feedback/{chat,submit,list}` |
-| Auto-PR for small changes | `.github/workflows/ai-small-change.yml` |
+| Editor widget (chat, live preview, text editing, requests, GitHub connect) | `src/components/feedback/` |
+| Claude Agent SDK wrapper and the safety hook | `src/lib/agent/sdk.ts` |
+| Conversation / Q&A agent (read-only tools) | `src/lib/agent/chat.ts` |
+| Editing agent + verification | `src/lib/agent/editor.ts` |
+| Undo snapshots | `src/lib/agent/snapshots.ts` |
+| Request lifecycle (queue, keep, undo, adjust, roll back, comments) | `src/lib/changes.ts` |
+| Conversation history | `src/lib/chats.ts` |
+| Claude account status and friendly errors | `src/lib/agent/account.ts`, `src/lib/agent/claude-errors.ts` |
+| Git plumbing (bot commits, PR branches without checkout) | `src/lib/git.ts` |
+| GitHub API and Device Flow sign-in | `src/lib/github.ts`, `src/lib/github-auth.ts` |
+| Editable / protected / secret paths | `vitamir.config.ts`, `src/lib/paths.ts` |
 | Products, prices, plans | `src/data/catalog.ts` |
 
-To help the AI find the right code, mark major page blocks with
-`data-edit="path/to/file.tsx#block-name"`. Add new pages to `SITE_MAP` in `src/lib/ai.ts`.
+Mark big page blocks with `data-edit="path/to/file.tsx#block"` so the AI finds the right code faster.
 
-## Setup (one time, ~15 minutes)
-
-1. **Repository.** Create a GitHub repository and push this code to it.
-2. **Token for the site.** GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token:
-   - Repository access: *Only select repositories* → your repository;
-   - Permissions: **Issues — Read and write**, **Pull requests — Read-only**.
-3. **Secrets for the GitHub Action** (Settings → Secrets and variables → Actions):
-   - Secret `OPENAI_API_KEY`;
-   - (optional) Variable `CODEX_MODEL` — the model for Codex; otherwise its default is used.
-4. **Allow the Action to open PRs:** Settings → Actions → General → Workflow permissions →
-   check *Allow GitHub Actions to create and approve pull requests*.
-5. **Vercel.** Import the repository into Vercel, connect a **Blob** store under Storage (this adds
-   `BLOB_READ_WRITE_TOKEN`), and fill in the remaining variables from `.env.example`.
-   Vercel will build a preview deployment for every PR, so the developer and the CEO can see a change before it's merged.
-6. Open `/admin` on the site and enter `ADMIN_PASSWORD` — a "Suggest a change" button appears on every page.
-
-## Local development
+## Tests
 
 ```bash
-cp .env.example .env.local   # then fill it in
-npm install
-npm run dev                  # http://localhost:3000, sign in at /admin
+npm test            # unit: path rules, sessions, snapshots, issue text, safety hook, git plumbing on temp repos
+npm run test:e2e    # browser: full editor flow against a real dev server with a fake agent
 ```
 
-## Security notes
-
-- The widget and all `/api/feedback/*` routes require a cookie signed with `ADMIN_SESSION_SECRET`.
-  To sign everyone out, rotate the secret.
-- The GitHub token lives only on the server and is scoped to a single repository.
-- Screenshots in Blob are public but have unguessable URLs (otherwise GitHub can't render them in the issue).
-  If the repository is public, anyone can see those links.
-- The Action only runs on the `ai-small` label, which only users with write access can apply.
-  Codex runs in a sandbox (`permission-profile: ":workspace"`), and the workflow reverts any changes it makes to `.github/` and `package*.json`.
-  **A human always merges.**
-- To rerun the AI on a request, remove and re-add the `ai-small` label.
+The e2e suite runs its own dev server (port 3210) next to yours, with `VITAMIR_FAKE_AGENT=1`
+(deterministic, no Claude usage) and GitHub disabled. Because the editor really edits files and commits,
+it runs in an isolated copy of the project with its own git repo (`~/.cache/vitamir-e2e/sandbox`,
+`node_modules` hard-linked; see `tests/e2e/sandbox.mjs`). Your checkout and history are never touched. If Playwright's browser isn't installed, run
+`npx playwright install chromium`, or point `PW_CHROMIUM_PATH` at an existing Chromium.

@@ -26,3 +26,16 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+/* Vitamir Editor: "Edit text" mode */
+body.vitamir-text-mode :is(h1, h2, h3, h4, p, li, a, button, span, label, legend):not([data-feedback-widget] *):hover {
+  outline: 2px dashed #e11d48;
+  outline-offset: 2px;
+  cursor: text;
+}
+[data-vitamir-editing] {
+  outline: 2px solid #e11d48 !important;
+  outline-offset: 2px;
+  background: #fff1f2;
+  color: #1f2a24;
+}
