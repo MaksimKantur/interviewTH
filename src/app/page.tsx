@@ -21,7 +21,7 @@ export default function HomePage() {
             We’ll build a pack around your goals and deliver it to your door. Pause or cancel in one click.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/plans" className="rounded-full bg-brand px-6 py-3 font-medium text-white hover:bg-brand-dark">
+            <Link href="/plans" className="rounded-full bg-[#FFF44F] px-6 py-3 font-medium text-[#1a1a1a] hover:bg-[#F5E50A]">
               Start subscription
             </Link>
             <Link href="/catalog" className="rounded-full px-6 py-3 font-medium ring-1 ring-foreground/20 hover:ring-foreground/40">
